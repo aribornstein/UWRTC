@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ed">
+  <title>Ultrasound WebRTC Handshake</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <h1>Ultrasound WebRTC<br>Handshake<span>.</span></h1>
+      <p>Test whether two browsers can exchange a pairing code by sound and open a WebRTC data connection.</p>
+    </header>
+
+    <div class="workspace">
+      <section class="panel setup" aria-labelledby="pair-title">
+        <h2 id="pair-title">Pair two devices</h2>
+        <p class="instructions">Open this page on both devices. Keep them close, on the same Wi-Fi, with their built-in speakers and microphones.</p>
+        <div class="actions">
+          <button type="button" class="listen" id="listen" disabled>Listen</button>
+          <button type="button" class="start" id="start" disabled>Start pairing</button>
+        </div>
+        <p class="hint" id="serve-hint">Open the page over HTTPS on both devices, or use localhost on this device.</p>
+        <p class="hint" id="pair-hint" hidden>Tap <strong>Listen</strong> on the first device. Once it’s ready, tap <strong>Start pairing</strong> on the second.</p>
+
+        <div class="status" id="status" data-state="idle" role="status" aria-atomic="true">
+          <span class="status-dot" aria-hidden="true"></span>
+          <div>
+            <strong id="status-title">Ready to pair</strong>
+            <p id="status-detail">Choose a role to begin.</p>
+          </div>
+        </div>
+        <button type="button" class="stop" id="stop" hidden>Stop test</button>
+
+        <ol class="stages" aria-label="Pairing stages">
+          <li data-stage="audio" data-state="pending"><span class="stage-mark" aria-hidden="true"></span><span>Audio ready</span><span class="stage-state">Waiting</span></li>
+          <li data-stage="offer" data-state="pending"><span class="stage-mark" aria-hidden="true"></span><span>Offer exchanged</span><span class="stage-state">Waiting</span></li>
+          <li data-stage="answer" data-state="pending"><span class="stage-mark" aria-hidden="true"></span><span>Answer exchanged</span><span class="stage-state">Waiting</span></li>
+          <li data-stage="ice" data-state="pending"><span class="stage-mark" aria-hidden="true"></span><span>ICE connected</span><span class="stage-state">Waiting</span></li>
+          <li data-stage="ping" data-state="pending"><span class="stage-mark" aria-hidden="true"></span><span>Round-trip test</span><span class="stage-state">Waiting</span></li>
+        </ol>
+      </section>
+
+      <section class="panel activity" aria-labelledby="log-title">
+        <header class="log-header">
+          <h2 id="log-title">Session log</h2>
+          <button type="button" class="copy" id="copy" disabled>Copy log</button>
+        </header>
+        <p class="empty" id="empty">Audio events, network checks, and timings will appear here.</p>
+        <ol class="log" id="log" aria-label="Pairing events" tabindex="0" hidden></ol>
+        <p class="copy-feedback" id="copy-feedback" role="status"></p>
+        <textarea id="log-export" aria-label="Complete session log" readonly hidden></textarea>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
