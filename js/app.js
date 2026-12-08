@@ -1,4 +1,4 @@
-import { CHAT_MESSAGE_LIMIT, PairingSession } from './pairing.js';
+import { CHAT_MESSAGE_LIMIT, PairingSession } from './pairing.js?v=2';
 
 const byId = (id) => document.getElementById(id);
 const listen = byId('listen');
@@ -99,13 +99,27 @@ function appendChatMessage(message, fromPeer) {
   transcript.scrollTop = transcript.scrollHeight;
 }
 
-function begin(initiator, button) {
-  session?.stop();
+function resetChat() {
   chat.hidden = true;
   chatMessages.replaceChildren();
   chatEmpty.hidden = false;
   chatForm.reset();
+  chatInput.disabled = chatSend.disabled = true;
   chatFeedback.textContent = '';
+}
+
+function resetLog() {
+  log.replaceChildren();
+  log.hidden = true;
+  empty.hidden = false;
+  copy.disabled = true;
+  copyFeedback.textContent = '';
+  logExport.hidden = true;
+}
+
+function begin(initiator, button) {
+  session?.stop();
+  resetChat();
   lastRoleButton = button;
   started = performance.now();
   messages = [
@@ -113,9 +127,7 @@ function begin(initiator, button) {
     `Started: ${new Date().toISOString()}`,
     `Browser: ${navigator.userAgent}`,
   ];
-  log.replaceChildren();
-  copyFeedback.textContent = '';
-  logExport.hidden = true;
+  resetLog();
   for (const name of stages.keys()) setStage(name, 'pending');
   listen.disabled = start.disabled = true;
   stop.hidden = false;
@@ -170,18 +182,27 @@ copy.addEventListener('click', async () => {
   }
 });
 
-if (window.isSecureContext && navigator.mediaDevices?.getUserMedia) {
-  listen.disabled = start.disabled = false;
-  byId('serve-hint').hidden = true;
-  byId('pair-hint').hidden = false;
-} else {
-  setStatus('idle', 'Microphone access unavailable', 'This browser needs a secure page to request the microphone.');
-}
-window.addEventListener('pagehide', () => {
-  session?.stop();
-  if (!stop.hidden) {
-    setStatus('idle', 'Test ended', 'Choose either role to start a new test.');
-    for (const name of stages.keys()) setStage(name, 'pending');
-    finish();
+function resetPage() {
+  session = undefined;
+  messages = [];
+  resetChat();
+  resetLog();
+  stop.hidden = true;
+  for (const name of stages.keys()) setStage(name, 'pending');
+
+  const canUseMic = window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia);
+  listen.disabled = start.disabled = !canUseMic;
+  byId('serve-hint').hidden = canUseMic;
+  byId('pair-hint').hidden = !canUseMic;
+  if (canUseMic) {
+    setStatus('idle', 'Ready to pair', 'Choose a role to begin.');
+  } else {
+    setStatus('idle', 'Microphone access unavailable', 'This browser needs a secure page to request the microphone.');
   }
+}
+
+resetPage();
+window.addEventListener('pagehide', () => session?.stop());
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) resetPage();
 });

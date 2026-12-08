@@ -7,6 +7,7 @@ const AUDIO_TIMEOUT = 30_000;
 const ATTEMPT_TIMEOUT = 150_000;
 const CONNECTION_TIMEOUT = 20_000;
 const PING_TIMEOUT = 5_000;
+const PING_RETRY_INTERVAL = 750;
 export const CHAT_MESSAGE_LIMIT = 500;
 
 export class PairingSession {
@@ -75,6 +76,7 @@ export class PairingSession {
 
       this.view.status('running', 'Sending the offer', 'Keep both devices close while they exchange codes.');
       const offer = await this.peer.offer();
+      this.session.signal.throwIfAborted();
       this.view.log(`Offer ICE candidates: ${summarizeCandidates(offer)}.`);
       const acknowledged = await arq.deliver(offer, 'Offer');
       if (this.answerReceived || this.session.signal.aborted) return;
@@ -102,6 +104,7 @@ export class PairingSession {
       this.view.stage('offer', 'done');
       this.view.stage('answer', 'active');
       await this.peer.acceptAnswer(payload);
+      this.session.signal.throwIfAborted();
       this.view.stage('answer', 'done');
       this.checkNetwork();
       await ackPlayed;
@@ -110,12 +113,13 @@ export class PairingSession {
     }
 
     const answer = await this.peer.answer(payload);
+    this.session.signal.throwIfAborted();
     this.view.log(`Answer ICE candidates: ${summarizeCandidates(answer)}.`);
     this.view.stage('offer', 'done');
     this.view.stage('answer', 'active');
     this.view.status('running', 'Sending the answer', 'Waiting for the other device to acknowledge the reply.');
     const acknowledged = await arq.deliver(answer, 'Answer');
-    if (!acknowledged && !this.passed) {
+    if (!acknowledged && !this.channels.has('tokens')) {
       this.fail('No answer acknowledgment', 'Check the other device’s log. It shows whether the answer decoded and whether its ACK played.');
       return;
     }
@@ -135,7 +139,7 @@ export class PairingSession {
     pc.onconnectionstatechange = () => {
       if (this.session.signal.aborted) return;
       this.view.log(`Peer connection: ${pc.connectionState}.`);
-      if (this.passed) this.view.chatState(this.getChatState());
+      if (this.channels.has('tokens')) this.view.chatState(this.getChatState());
     };
   }
 
@@ -145,9 +149,13 @@ export class PairingSession {
     const state = this.peer.pc.iceConnectionState;
     const connected = state === 'connected' || state === 'completed';
     this.view.stage('ice', connected ? 'done' : 'active');
-    this.view.status('running', 'Connecting over WebRTC', 'The browsers are checking their network paths and opening data channels.');
+    if (!this.channels.has('tokens')) {
+      this.view.status('running', 'Connecting over WebRTC', 'The browsers are checking their network paths and opening data channels.');
+    }
     this.arm(CONNECTION_TIMEOUT, () => {
-      if (this.peer.pc.iceConnectionState === 'failed') {
+      if (this.getChatState() !== 'closed') {
+        this.finishWithChat('The control channel did not open in time for the automatic test.');
+      } else if (this.peer.pc.iceConnectionState === 'failed') {
         this.fail('Network path failed', 'ICE could not connect. Check that the devices can reach each other on the network.');
       } else {
         this.fail('WebRTC connection timed out', 'Check the network and the last ICE state in the session log.');
@@ -156,11 +164,23 @@ export class PairingSession {
   }
 
   trackChannel(channel) {
-    channel.onopen = () => {
-      if (this.session.signal.aborted) return;
+    if (!CHANNEL_NAMES.includes(channel.label)) return;
+    const opened = () => {
+      if (this.session.signal.aborted || this.channels.get(channel.label) === channel) return;
       this.channels.set(channel.label, channel);
       this.view.log(`Data channel open: ${channel.label}.`);
-      if (!this.ping && CHANNEL_NAMES.every((name) => this.channels.has(name))) this.testRoundTrip();
+      if (channel.label === 'tokens') {
+        this.view.chatState(this.getChatState());
+        this.view.status('connected', 'Connected · Chat available', 'The automatic round-trip test is checking the control channel.');
+        this.checkNetwork();
+        // Let any acoustic ACK already in flight finish before releasing the mic.
+        if (!this.audio.signal.aborted) {
+          this.audioTimer = setTimeout(() => this.releaseAudio(), this.ackGrace);
+        }
+      }
+      if (!this.passed && !this.ping && CHANNEL_NAMES.every((name) => this.channels.get(name)?.readyState === 'open')) {
+        this.testRoundTrip();
+      }
     };
     channel.onmessage = ({ data }) => {
       if (this.session.signal.aborted || typeof data !== 'string') return;
@@ -168,15 +188,21 @@ export class PairingSession {
         if (data.length <= CHAT_MESSAGE_LIMIT && data.trim()) this.view.chatMessage(data);
         return;
       }
-      if (channel.label !== 'control' || channel.readyState !== 'open') return;
+      if (channel.readyState !== 'open') return;
       if (data.startsWith('ping:')) channel.send('pong:' + data.slice(5));
-      if (this.ping && data === 'pong:' + this.ping.id && !this.passed) this.pass();
+      if (data.startsWith('pong:')) {
+        const sent = this.ping?.get(data.slice(5));
+        if (sent !== undefined) this.pass(sent);
+      }
     };
     if (channel.label === 'tokens') {
       channel.onclose = () => {
-        if (this.passed && !this.session.signal.aborted) this.view.chatState('closed');
+        if (this.channels.has('tokens') && !this.session.signal.aborted) this.view.chatState('closed');
       };
     }
+    channel.onopen = opened;
+    // The listener's datachannel event can already carry an open channel.
+    if (channel.readyState === 'open') opened();
   }
 
   getChatState() {
@@ -189,26 +215,53 @@ export class PairingSession {
   }
 
   sendChat(message) {
-    if (!this.passed || this.getChatState() !== 'open') {
+    if (this.getChatState() !== 'open') {
       throw new Error('The peer connection is unavailable.');
     }
     this.channels.get('tokens').send(message);
   }
 
   testRoundTrip() {
-    this.ping = { id: crypto.randomUUID(), sent: performance.now() };
+    const probes = this.ping = new Map();
     this.view.stage('ice', 'done');
     this.view.stage('ping', 'active');
-    this.view.status('running', 'Testing the data connection', 'Waiting for a reply over the control channel.');
-    this.view.log('Sent a test message over WebRTC.');
-    this.channels.get('control').send('ping:' + this.ping.id);
-    this.arm(PING_TIMEOUT, () => this.fail('Test reply timed out', 'Both channels opened, but the test message did not make a round trip.'));
+    const control = this.channels.get('control');
+    const sendProbe = () => {
+      if (control.readyState !== 'open') return;
+      const id = String(probes.size);
+      probes.set(id, performance.now());
+      control.send('ping:' + id);
+    };
+    this.view.log('Testing a round trip over the control channel.');
+    this.pingTimer = setInterval(sendProbe, PING_RETRY_INTERVAL);
+    this.arm(PING_TIMEOUT, () => {
+      this.clearPing();
+      if (this.getChatState() !== 'closed') {
+        this.finishWithChat('The automatic round-trip test timed out. You can still send a message in Device chat.');
+      } else {
+        this.fail('Test reply timed out', 'The test message did not make a round trip and the chat channel disconnected.');
+      }
+    });
+    sendProbe();
   }
 
-  pass() {
-    const rtt = Math.round(performance.now() - this.ping.sent);
+  clearPing() {
+    clearInterval(this.pingTimer);
+    this.ping = null;
+  }
+
+  finishWithChat(detail) {
+    this.view.stage('ping', 'failed');
+    this.view.log(detail);
+    this.view.status('connected', 'Connected · Chat available', detail);
+    this.view.finish();
+  }
+
+  pass(sent) {
+    const rtt = Math.round(performance.now() - sent);
     const seconds = ((performance.now() - this.started) / 1000).toFixed(1);
     this.passed = true;
+    this.clearPing();
     clearTimeout(this.timer);
     this.view.stage('offer', 'done');
     this.view.stage('answer', 'done');
@@ -216,12 +269,6 @@ export class PairingSession {
     this.view.log(`Round trip verified · ${rtt} ms · elapsed ${seconds} s.`, 'success');
     this.view.status('pass', 'Pass · Round trip verified', `Both channels opened. Test reply in ${rtt} ms · ${seconds} s since you started.`);
     this.view.finish();
-    this.view.chatState(this.getChatState());
-    // If an ACK was missed, the live link still proves the other end got the
-    // answer. Give an in-flight ACK time to finish before releasing the mic.
-    if (!this.audio.signal.aborted) {
-      this.timer = setTimeout(() => this.releaseAudio(), this.ackGrace);
-    }
   }
 
   arm(ms, callback) {
@@ -230,7 +277,7 @@ export class PairingSession {
   }
 
   handleError(error) {
-    if (this.audio.signal.aborted || this.session.signal.aborted || this.passed) return;
+    if (this.audio.signal.aborted || this.session.signal.aborted || this.channels.has('tokens')) return;
     let message = error?.message || 'An unexpected browser error interrupted pairing.';
     if (error?.name === 'NotAllowedError') message = 'Allow microphone access in browser and system settings, then try again.';
     if (error?.name === 'NotFoundError') message = 'The browser could not find a microphone.';
@@ -246,18 +293,26 @@ export class PairingSession {
   }
 
   releaseAudio() {
+    clearTimeout(this.audioTimer);
     if (this.audio.signal.aborted) return;
     this.audio.abort();
-    this.link?.close();
-    this.stream?.getTracks().forEach((track) => track.stop());
-    this.context?.close().catch(() => {});
+    try {
+      this.link?.close();
+    } finally {
+      this.stream?.getTracks().forEach((track) => track.stop());
+      this.context?.close().catch(() => {});
+    }
   }
 
   stop() {
     clearTimeout(this.timer);
+    this.clearPing();
     this.session.abort();
-    this.releaseAudio();
-    this.peer?.pc.close();
-    if (this.passed) this.view.chatState('closed');
+    try {
+      this.releaseAudio();
+    } finally {
+      this.peer?.pc.close();
+      if (this.channels.has('tokens')) this.view.chatState('closed');
+    }
   }
 }

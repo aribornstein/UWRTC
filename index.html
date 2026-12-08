@@ -7,7 +7,6 @@
   <title>Ultrasound WebRTC Handshake</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./js/app.js"></script>
 </head>
 <body>
   <main>
@@ -26,12 +25,13 @@
         </div>
         <p class="hint" id="serve-hint">Open the page over HTTPS on both devices, or use localhost on this device.</p>
         <p class="hint" id="pair-hint" hidden>Tap <strong>Listen</strong> on the first device. Once it’s ready, tap <strong>Start pairing</strong> on the second.</p>
+        <p class="hint" id="reload-hint" hidden><a href="">Reload the page</a> to try loading the pairing controls again.</p>
 
         <div class="status" id="status" data-state="idle" role="status" aria-atomic="true">
           <span class="status-dot" aria-hidden="true"></span>
           <div>
-            <strong id="status-title">Ready to pair</strong>
-            <p id="status-detail">Choose a role to begin.</p>
+            <strong id="status-title">Loading pairing controls</strong>
+            <p id="status-detail">The controls will enable when the app is ready.</p>
           </div>
         </div>
         <button type="button" class="stop" id="stop" hidden>Stop test</button>
@@ -73,5 +73,14 @@
       </section>
     </div>
   </main>
+  <script type="module">
+    import('./js/app.js?v=2').catch((error) => {
+      console.error(error);
+      document.getElementById('status').dataset.state = 'fail';
+      document.getElementById('status-title').textContent = 'Pairing controls could not load';
+      document.getElementById('status-detail').textContent = 'Check that this page and its JavaScript files are served together.';
+      document.getElementById('reload-hint').hidden = false;
+    });
+  </script>
 </body>
 </html>

@@ -66,8 +66,8 @@ button:disabled { opacity: .46; cursor: default; }
 .status p { color: var(--muted); margin-top: .12rem; font-size: .9rem; }
 .status-dot { width: .56rem; height: .56rem; border-radius: 50%; background: #7a8a82; margin-top: .49rem; flex: none; }
 .status[data-state="running"] .status-dot { background: #a75419; }
-.status[data-state="pass"] { background: #e4f2e8; }
-.status[data-state="pass"] .status-dot { background: var(--green); }
+.status:is([data-state="pass"], [data-state="connected"]) { background: #e4f2e8; }
+.status:is([data-state="pass"], [data-state="connected"]) .status-dot { background: var(--green); }
 .status[data-state="fail"] { background: #fae9e3; }
 .status[data-state="fail"] .status-dot { background: var(--accent); }
 
