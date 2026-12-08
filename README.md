@@ -7,7 +7,8 @@ A standalone, build-free browser test for Buza’s speaker-to-microphone WebRTC 
 1. Serve this directory on a static **HTTPS** host and open the same URL on both devices. Keep the directory structure, including `js/vendor/`. No build, account, API key, or signaling backend is required.
 2. Connect both devices to the same Wi-Fi for the baseline test. Use their built-in speakers and microphones, turn up media volume, and place the devices close together.
 3. Tap **Listen** on one device and grant microphone access. Once it’s listening, tap **Start pairing** on the other and grant access there.
-4. Look for **Pass · Round trip verified** on both devices. Compare several attempts, swap roles, and use **Copy log** to save timings and failure details.
+4. Look for **Pass · Round trip verified** on both devices. In **Device chat**, send a message each way to exercise the second WebRTC channel.
+5. Compare several attempts, swap roles, and use **Copy log** to save timings and failure details.
 
 For a single-computer preview, run `python3 -m http.server 8000 --bind 127.0.0.1` from this directory and open [localhost:8000](http://localhost:8000/). Use HTTPS for testing from a second device. A plain HTTP LAN IP does not give that browser a secure microphone context.
 

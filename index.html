@@ -36,6 +36,22 @@
         </div>
         <button type="button" class="stop" id="stop" hidden>Stop test</button>
 
+        <section class="chat" id="chat" aria-labelledby="chat-title" hidden>
+          <div class="chat-header">
+            <h2 id="chat-title">Device chat</h2>
+            <p id="chat-state" role="status"></p>
+          </div>
+          <div class="chat-transcript" role="log" aria-label="Chat messages" tabindex="0">
+            <p id="chat-empty">Send a message to the other device.</p>
+            <ol id="chat-messages"></ol>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" type="text" aria-label="Message" placeholder="Type a message" dir="auto" autocomplete="off" required disabled>
+            <button type="submit" class="start" id="chat-send" disabled>Send</button>
+          </form>
+          <p class="chat-feedback" id="chat-feedback" role="status"></p>
+        </section>
+
         <ol class="stages" aria-label="Pairing stages">
           <li data-stage="audio" data-state="pending"><span class="stage-mark" aria-hidden="true"></span><span>Audio ready</span><span class="stage-state">Waiting</span></li>
           <li data-stage="offer" data-state="pending"><span class="stage-mark" aria-hidden="true"></span><span>Offer exchanged</span><span class="stage-state">Waiting</span></li>

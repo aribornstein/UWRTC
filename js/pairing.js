@@ -7,6 +7,7 @@ const AUDIO_TIMEOUT = 30_000;
 const ATTEMPT_TIMEOUT = 150_000;
 const CONNECTION_TIMEOUT = 20_000;
 const PING_TIMEOUT = 5_000;
+export const CHAT_MESSAGE_LIMIT = 500;
 
 export class PairingSession {
   constructor(initiator, view) {
@@ -134,6 +135,7 @@ export class PairingSession {
     pc.onconnectionstatechange = () => {
       if (this.session.signal.aborted) return;
       this.view.log(`Peer connection: ${pc.connectionState}.`);
+      if (this.passed) this.view.chatState(this.getChatState());
     };
   }
 
@@ -161,10 +163,36 @@ export class PairingSession {
       if (!this.ping && CHANNEL_NAMES.every((name) => this.channels.has(name))) this.testRoundTrip();
     };
     channel.onmessage = ({ data }) => {
-      if (channel.label !== 'control' || this.session.signal.aborted || typeof data !== 'string') return;
+      if (this.session.signal.aborted || typeof data !== 'string') return;
+      if (channel.label === 'tokens') {
+        if (data.length <= CHAT_MESSAGE_LIMIT && data.trim()) this.view.chatMessage(data);
+        return;
+      }
+      if (channel.label !== 'control' || channel.readyState !== 'open') return;
       if (data.startsWith('ping:')) channel.send('pong:' + data.slice(5));
       if (this.ping && data === 'pong:' + this.ping.id && !this.passed) this.pass();
     };
+    if (channel.label === 'tokens') {
+      channel.onclose = () => {
+        if (this.passed && !this.session.signal.aborted) this.view.chatState('closed');
+      };
+    }
+  }
+
+  getChatState() {
+    const channel = this.channels.get('tokens');
+    const state = this.peer?.pc.connectionState;
+    if (this.session.signal.aborted || channel?.readyState !== 'open' || state === 'failed' || state === 'closed') {
+      return 'closed';
+    }
+    return state === 'disconnected' ? 'interrupted' : 'open';
+  }
+
+  sendChat(message) {
+    if (!this.passed || this.getChatState() !== 'open') {
+      throw new Error('The peer connection is unavailable.');
+    }
+    this.channels.get('tokens').send(message);
   }
 
   testRoundTrip() {
@@ -188,6 +216,7 @@ export class PairingSession {
     this.view.log(`Round trip verified · ${rtt} ms · elapsed ${seconds} s.`, 'success');
     this.view.status('pass', 'Pass · Round trip verified', `Both channels opened. Test reply in ${rtt} ms · ${seconds} s since you started.`);
     this.view.finish();
+    this.view.chatState(this.getChatState());
     // If an ACK was missed, the live link still proves the other end got the
     // answer. Give an in-flight ACK time to finish before releasing the mic.
     if (!this.audio.signal.aborted) {
@@ -229,5 +258,6 @@ export class PairingSession {
     this.session.abort();
     this.releaseAudio();
     this.peer?.pc.close();
+    if (this.passed) this.view.chatState('closed');
   }
 }

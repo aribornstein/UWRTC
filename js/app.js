@@ -1,4 +1,4 @@
-import { PairingSession } from './pairing.js';
+import { CHAT_MESSAGE_LIMIT, PairingSession } from './pairing.js';
 
 const byId = (id) => document.getElementById(id);
 const listen = byId('listen');
@@ -9,8 +9,21 @@ const log = byId('log');
 const empty = byId('empty');
 const copyFeedback = byId('copy-feedback');
 const logExport = byId('log-export');
+const chat = byId('chat');
+const chatForm = byId('chat-form');
+const chatInput = byId('chat-input');
+const chatSend = byId('chat-send');
+const chatState = byId('chat-state');
+const chatMessages = byId('chat-messages');
+const chatEmpty = byId('chat-empty');
+const chatFeedback = byId('chat-feedback');
 const stages = new Map(Array.from(document.querySelectorAll('[data-stage]'), (item) => [item.dataset.stage, item]));
 const labels = { pending: 'Waiting', active: 'In progress', done: 'Complete', failed: 'Failed' };
+const chatLabels = {
+  open: 'Connected',
+  interrupted: 'Connection interrupted',
+  closed: 'Peer disconnected',
+};
 let session;
 let started = 0;
 let messages = [];
@@ -61,8 +74,38 @@ function finish(failed = false) {
   }
 }
 
+function setChatState(state) {
+  chat.hidden = false;
+  chat.dataset.state = state;
+  chatState.textContent = chatLabels[state];
+  chatInput.disabled = chatSend.disabled = state !== 'open';
+  if (state === 'open') {
+    chatFeedback.textContent = '';
+  }
+}
+
+function appendChatMessage(message, fromPeer) {
+  const item = document.createElement('li');
+  item.dataset.sender = fromPeer ? 'peer' : 'you';
+  const sender = document.createElement('strong');
+  sender.textContent = fromPeer ? 'Peer' : 'You';
+  const text = document.createElement('p');
+  text.dir = 'auto';
+  text.textContent = message;
+  item.append(sender, text);
+  chatEmpty.hidden = true;
+  chatMessages.append(item);
+  const transcript = chatMessages.parentElement;
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
 function begin(initiator, button) {
   session?.stop();
+  chat.hidden = true;
+  chatMessages.replaceChildren();
+  chatEmpty.hidden = false;
+  chatForm.reset();
+  chatFeedback.textContent = '';
   lastRoleButton = button;
   started = performance.now();
   messages = [
@@ -77,9 +120,29 @@ function begin(initiator, button) {
   listen.disabled = start.disabled = true;
   stop.hidden = false;
   stop.focus({ preventScroll: true });
-  session = new PairingSession(initiator, { status: setStatus, stage: setStage, log: writeLog, finish });
+  session = new PairingSession(initiator, {
+    status: setStatus, stage: setStage, log: writeLog, finish,
+    chatState: setChatState,
+    chatMessage: (message) => appendChatMessage(message, true),
+  });
   session.start();
 }
+
+chatInput.maxLength = CHAT_MESSAGE_LIMIT;
+chatForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const message = chatInput.value.trim();
+  if (!message) return;
+  try {
+    session.sendChat(message);
+    appendChatMessage(message, false);
+    chatInput.value = '';
+    chatFeedback.textContent = '';
+    chatInput.focus();
+  } catch {
+    chatFeedback.textContent = 'Message could not be sent. Check the connection and try again.';
+  }
+});
 
 listen.addEventListener('click', () => begin(false, listen));
 start.addEventListener('click', () => begin(true, start));

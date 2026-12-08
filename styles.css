@@ -44,7 +44,7 @@ button {
   min-height: 2.75rem;
   padding: .6rem 1rem;
 }
-button:focus-visible, .log:focus-visible { outline: 3px solid #22726b; outline-offset: 3px; }
+button:focus-visible, .log:focus-visible, .chat input:focus-visible, .chat-transcript:focus-visible { outline: 3px solid #22726b; outline-offset: 3px; }
 button:disabled { opacity: .46; cursor: default; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: 1.2rem; }
 .listen { border-color: #9aa49c; }
@@ -89,6 +89,32 @@ button:disabled { opacity: .46; cursor: default; }
 .stages li[data-state="done"] .stage-mark::before { background: var(--green); border-color: var(--green); }
 .stages li[data-state="failed"] .stage-mark::before { background: var(--accent); border-color: var(--accent); }
 .stop { margin-top: .55rem; border-color: #9aa49c; }
+
+.chat { margin-top: 1.15rem; }
+.chat-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .75rem; }
+#chat-state { color: var(--muted); font-size: .875rem; }
+.chat[data-state="open"] #chat-state { color: var(--green); }
+.chat-transcript {
+  min-height: 5.5rem;
+  max-height: 14rem;
+  overflow: auto;
+  margin: .55rem 0;
+  padding: .65rem;
+  border: 1px solid var(--rule);
+  border-radius: .55rem;
+  background: #f5f5ef;
+}
+#chat-empty { color: var(--muted); font-size: .875rem; }
+#chat-messages { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+#chat-messages li { max-width: 90%; width: fit-content; padding: .4rem .65rem; border-radius: .5rem; background: #fffefa; overflow-wrap: anywhere; }
+#chat-messages li[data-sender="you"] { justify-self: end; background: #e4f2e8; }
+#chat-messages strong { color: var(--muted); font-size: .8125rem; }
+#chat-messages p { white-space: pre-wrap; }
+.chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.chat-form input { min-width: 0; padding: .6rem .65rem; border: 1px solid #9aa49c; border-radius: .55rem; font: inherit; color: var(--ink); background: #fffefa; }
+.chat-form input:disabled { background: #f1f0eb; }
+.chat-feedback { margin-top: .45rem; color: var(--accent); font-size: .875rem; }
+.chat-feedback:empty { display: none; }
 
 .activity { background: #1d2929; border-color: #1d2929; color: #f1f3eb; min-height: 17rem; }
 .log-header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
